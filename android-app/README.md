@@ -21,6 +21,7 @@ Gradle構成・`build_apk.sh` の作りは同リポジトリ管理者の [oshi-w
   - `ui/` : 画像一覧・アカウント管理・使用量・設定の4タブと、画像一覧から開く通知設定画面（Compose Navigation）
 - `gradle/libs.versions.toml` : バージョンカタログ（AGP 9.1.1 / Kotlin 2.2.10 / Compose BOM 2024.09.00）
 - `build_apk.sh` : 署名付きリリースAPK/AABのビルドスクリプト（keystoreは初回実行時に自動生成、`dist/` はgit管理外）
+- `generate_icon.py` / `icon/` : ランチャーアイコンの生成。`icon/app_icon_source.png`（単色背景のイラスト）を差し替えて `python generate_icon.py` を実行すると、Adaptive Icon の前景 PNG を作り直し背景色を表示する（背景色は `values/colors.xml` の `ic_launcher_background` に書く）
 - `firestore.rules` : クラウドバックアップ用Firestoreセキュリティルール（Firebaseコンソールに貼り付ける）
 
 ## GitHub ActionsでのAPK自動ビルド

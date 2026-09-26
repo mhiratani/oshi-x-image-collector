@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1D2A44</color>
-    <color name="ic_launcher_foreground">#FFFFFF</color>
+    <!-- icon/app_icon_source.png の背景色（generate_icon.py が出力する値） -->
+    <color name="ic_launcher_background">#F7A1D5</color>
 </resources>
