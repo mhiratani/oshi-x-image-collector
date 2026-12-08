@@ -40,6 +40,7 @@ Gradle構成・`build_apk.sh` の作りは同リポジトリ管理者の [oshi-w
 |---|---|---|---|
 | Secret | `ANDROID_KEYSTORE_BASE64` | `base64 -w0 dist/oshi-x-image-collector-release.keystore` の出力 | 常に |
 | Secret | `ANDROID_KEYSTORE_PASSWORD` | `dist/keystore.pass` の中身 | 常に |
+| Secret | `SENTRY_AUTH_TOKEN` | Sentry の組織用トークン（難読化の対応表を上げる。全アプリで同じ） | 無くてもビルドできる |
 | Secret | `FIREBASE_APP_ID` | Firebase に足した Android アプリ（`com.hilamalu.oshixcollector`）の App ID | `release-*` で配るとき |
 | Secret | `FIREBASE_SERVICE_ACCOUNT` | App Distribution に配れるサービスアカウントの JSON | `release-*` で配るとき |
 | 変数 | `FIREBASE_GROUPS` | 配るテスターのグループ（カンマ区切り） | `release-*` で配るとき |
