@@ -30,7 +30,7 @@ Gradle構成・`build_apk.sh` の作りは同リポジトリ管理者の [oshi-w
 |---|---|---|
 | main 以外のブランチへの push | `android-ci.yml` | 配らない（デバッグビルドと単体テストだけ） |
 | main への push | `android-apk.yml` | Release **android-latest**（毎回作り直す。スマホのブラウザ/GitHubアプリで開けばそのまま入れられる） |
-| `release-YYYYMMDD` のタグの push（同じ日の2回目からは `-2`・`-3`） | `android-apk.yml` | Firebase App Distribution のテスター |
+| `release-YYYYMMDD` のタグの push（同じ日の2回目からは `-2`・`-3`） | `android-apk.yml` | Play の内部テストと Firebase App Distribution のテスター（Secret を登録した方だけ） |
 
 `android-apk.yml` は、単体テストと署名付きAPKのビルドが通ったときだけ配る。`release-*` のタグでは、さらにエミュレータでの起動確認（`dev-tools/launch-check.sh`）が通ったときだけ配る。`android/` の外や文書だけのコミットでは走らない。runner は GitHub のもの（`ubuntu-latest`）だけを使う。
 
@@ -41,9 +41,10 @@ Gradle構成・`build_apk.sh` の作りは同リポジトリ管理者の [oshi-w
 | Secret | `ANDROID_KEYSTORE_BASE64` | `base64 -w0 dist/oshi-x-image-collector-release.keystore` の出力 | 常に |
 | Secret | `ANDROID_KEYSTORE_PASSWORD` | `dist/keystore.pass` の中身 | 常に |
 | Secret | `SENTRY_AUTH_TOKEN` | Sentry の組織用トークン（難読化の対応表を上げる。全アプリで同じ） | 無くてもビルドできる |
-| Secret | `FIREBASE_APP_ID` | Firebase に足した Android アプリ（`com.hilamalu.oshixcollector`）の App ID | `release-*` で配るとき |
-| Secret | `FIREBASE_SERVICE_ACCOUNT` | App Distribution に配れるサービスアカウントの JSON | `release-*` で配るとき |
-| 変数 | `FIREBASE_GROUPS` | 配るテスターのグループ（カンマ区切り） | `release-*` で配るとき |
+| Secret | `PLAY_SERVICE_ACCOUNT_JSON` | Play に上げるサービスアカウントの JSON の鍵（開発と配布のルール 6章） | `release-*` で Play に配るとき |
+| Secret | `FIREBASE_APP_ID` | Firebase に足した Android アプリ（`com.hilamalu.oshixcollector`）の App ID | `release-*` で Firebase に配るとき |
+| Secret | `FIREBASE_SERVICE_ACCOUNT` | App Distribution に配れるサービスアカウントの JSON | `release-*` で Firebase に配るとき |
+| 変数 | `FIREBASE_GROUPS` | 配るテスターのグループ（カンマ区切り） | `release-*` で Firebase に配るとき |
 
 開発・版の番号・配布の決まりは、android-app-template の「開発と配布のルール.md」に従う。
 

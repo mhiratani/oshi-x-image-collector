@@ -1,9 +1,10 @@
 # 署名付き APK を作って配る（開発と配布のルール 4章・6章）。
 #   main への push        : 単体テストと署名付き APK のビルドが通ったら、Release「android-latest」に添付する（①）
-#   release-* のタグの push : さらにエミュレータでの起動確認が通ったら、Firebase App Distribution でテスターに配る（②）
+#   release-* のタグの push : さらにエミュレータでの起動確認が通ったら、テスターに配る（②）。
+#                            Play の内部テストに AAB を上げ、Firebase App Distribution で APK を配る。どちらも設定があるものだけ行う
 #
 # Secrets（README.md）: ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD は常に要る。SENTRY_AUTH_TOKEN は無くてもビルドできる。
-# ② には Secret FIREBASE_APP_ID・FIREBASE_SERVICE_ACCOUNT と変数 FIREBASE_GROUPS が要る。
+# ② の Play には Secret PLAY_SERVICE_ACCOUNT_JSON が、Firebase には Secret FIREBASE_APP_ID・FIREBASE_SERVICE_ACCOUNT と変数 FIREBASE_GROUPS が要る。
 name: Android APK
 
 on:
@@ -25,6 +26,8 @@ concurrency:
 env:
   # build_apk.sh の APP_SLUG と同じ値にすること（rename_project.sh が両方を書き換える）
   APP_SLUG: oshi-x-image-collector
+  # Play に上げるときのパッケージ名。app/build.gradle.kts の applicationId と同じ値にすること（rename_project.sh が書き換える）
+  APP_ID: com.hilamalu.oshixcollector
   # Android プロジェクトの場所。同居のリポジトリでは android にする（開発と配布のルール 1章）
   ANDROID_DIR: android
   IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/release-') }}
@@ -64,7 +67,8 @@ jobs:
       # 単体テストは release 側で走らせ、リリース版と同じコンパイル結果を使う（debug を別にコンパイルしない）。
       # debug と release を同じ実行で作ると、Room の KSP が同じスキーマのファイルを書き合って落ちることがあるので、debug は作らない。
       # lintVitalRelease は時間が掛かるので外す。
-      # Sentry の難読化の対応表は、Secret SENTRY_AUTH_TOKEN があるときだけ上げる
+      # Sentry の難読化の対応表は、Secret SENTRY_AUTH_TOKEN があるときだけ上げる。
+      # Play に上げる AAB は、配るとき（release-* のタグ）だけ作る
       - name: 単体テストと署名付きAPKのビルド (build_apk.sh)
         working-directory: ${{ env.ANDROID_DIR }}
         env:
@@ -74,7 +78,7 @@ jobs:
           if [ -z "$SENTRY_AUTH_TOKEN" ]; then
             echo "::warning::Secret SENTRY_AUTH_TOKEN が未設定です。難読化の対応表を上げないので、Sentry のスタックトレースは難読化されたままになります。"
           fi
-          ./build_apk.sh
+          if [ "$IS_RELEASE_TAG" = true ]; then ./build_apk.sh --both; else ./build_apk.sh; fi
 
       # 単体テストでは拾えないマニフェストや初期化の誤りを、テスターに配る前に止める。エミュレータは KVM が要る
       - name: エミュレータのためにKVMを有効化
@@ -122,25 +126,54 @@ jobs:
             コミット: ${{ github.sha }}
           files: ${{ env.ANDROID_DIR }}/dist/${{ env.APP_SLUG }}-release-latest.apk
 
-      # 変更点は、前の release-* タグからの feat・fix のコミットの1行目で、type: は外す
-      - name: Firebase App Distribution でテスターに配る
+      # 変更点は、前の release-* タグからの feat・fix のコミットの1行目で、type: は外す。
+      # Play と Firebase のどちらの設定も無いときは、配る先が無いので止める
+      - name: 配る先と変更点を決める
         if: env.IS_RELEASE_TAG == 'true'
-        working-directory: ${{ env.ANDROID_DIR }}
         env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           FIREBASE_GROUPS: ${{ vars.FIREBASE_GROUPS }}
         run: |
-          if [ -z "$FIREBASE_APP_ID" ] || [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_GROUPS" ]; then
-            echo "::error::Secrets FIREBASE_APP_ID / FIREBASE_SERVICE_ACCOUNT と変数 FIREBASE_GROUPS が要ります。README.md の手順で登録してください。"
+          PLAY=false; FIREBASE=false
+          [ -n "$PLAY_SERVICE_ACCOUNT_JSON" ] && PLAY=true
+          [ -n "$FIREBASE_APP_ID" ] && [ -n "$FIREBASE_SERVICE_ACCOUNT" ] && [ -n "$FIREBASE_GROUPS" ] && FIREBASE=true
+          if ! $PLAY && ! $FIREBASE; then
+            echo "::error::配る先がありません。Secret PLAY_SERVICE_ACCOUNT_JSON か、Secrets FIREBASE_APP_ID / FIREBASE_SERVICE_ACCOUNT と変数 FIREBASE_GROUPS を README.md の手順で登録してください。"
             exit 1
           fi
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          echo "TO_PLAY=$PLAY" >> "$GITHUB_ENV"
+          echo "TO_FIREBASE=$FIREBASE" >> "$GITHUB_ENV"
           PREV="$(git describe --tags --abbrev=0 --match 'release-*' HEAD^ 2>/dev/null || true)"
           RANGE="${PREV:+$PREV..}HEAD"
           [ -n "$PREV" ] || RANGE="-n 10 HEAD"
           git log $RANGE --format='%s' | grep -E '^(feat|fix):' | sed -E 's/^(feat|fix): /・/' > "$RUNNER_TEMP/notes.txt" || true
           [ -s "$RUNNER_TEMP/notes.txt" ] || echo "細かな直し" > "$RUNNER_TEMP/notes.txt"
           cat "$RUNNER_TEMP/notes.txt"
+          # Play のリリースノートは言語ごとのファイルで渡し、500文字までに切る
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          python3 -c "import sys; print(open(sys.argv[1], encoding='utf-8').read()[:500], end='')" "$RUNNER_TEMP/notes.txt" > "$RUNNER_TEMP/whatsnew/whatsnew-ja-JP"
+
+      - name: Play の内部テストに上げる
+        if: env.IS_RELEASE_TAG == 'true' && env.TO_PLAY == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ env.APP_ID }}
+          releaseFiles: ${{ env.ANDROID_DIR }}/dist/${{ env.APP_SLUG }}-release-latest.aab
+          track: internal
+          status: completed
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
+
+      - name: Firebase App Distribution でテスターに配る
+        if: env.IS_RELEASE_TAG == 'true' && env.TO_FIREBASE == 'true'
+        working-directory: ${{ env.ANDROID_DIR }}
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_GROUPS: ${{ vars.FIREBASE_GROUPS }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
           npx --yes firebase-tools@14 appdistribution:distribute "dist/${APP_SLUG}-release-latest.apk" --app "$FIREBASE_APP_ID" --groups "$FIREBASE_GROUPS" --release-notes-file "$RUNNER_TEMP/notes.txt"
