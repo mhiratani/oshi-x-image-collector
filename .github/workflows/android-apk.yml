@@ -2,7 +2,7 @@
 #   main への push        : 単体テストと署名付き APK のビルドが通ったら、Release「android-latest」に添付する（①）
 #   release-* のタグの push : さらにエミュレータでの起動確認が通ったら、Firebase App Distribution でテスターに配る（②）
 #
-# Secrets（README.md）: ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD は常に要る。
+# Secrets（README.md）: ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD は常に要る。SENTRY_AUTH_TOKEN は無くてもビルドできる。
 # ② には Secret FIREBASE_APP_ID・FIREBASE_SERVICE_ACCOUNT と変数 FIREBASE_GROUPS が要る。
 name: Android APK
 
@@ -63,12 +63,18 @@ jobs:
 
       # 単体テストは release 側で走らせ、リリース版と同じコンパイル結果を使う（debug を別にコンパイルしない）。
       # debug と release を同じ実行で作ると、Room の KSP が同じスキーマのファイルを書き合って落ちることがあるので、debug は作らない。
-      # lintVitalRelease は時間が掛かるので外す
+      # lintVitalRelease は時間が掛かるので外す。
+      # Sentry の難読化の対応表は、Secret SENTRY_AUTH_TOKEN があるときだけ上げる
       - name: 単体テストと署名付きAPKのビルド (build_apk.sh)
         working-directory: ${{ env.ANDROID_DIR }}
         env:
           GRADLE_ARGS: ":app:testReleaseUnitTest -x lintVitalRelease"
-        run: ./build_apk.sh
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then
+            echo "::warning::Secret SENTRY_AUTH_TOKEN が未設定です。難読化の対応表を上げないので、Sentry のスタックトレースは難読化されたままになります。"
+          fi
+          ./build_apk.sh
 
       # 単体テストでは拾えないマニフェストや初期化の誤りを、テスターに配る前に止める。エミュレータは KVM が要る
       - name: エミュレータのためにKVMを有効化

@@ -1,6 +1,9 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.sentry.android)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
@@ -129,4 +132,53 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// ──────────────────────────────────────────────────────────────
+// Sentry（開発と配布のルール 6章）。DSN・組織・プロジェクトは gradle.properties に置く。
+// 難読化の対応表を上げるトークン SENTRY_AUTH_TOKEN だけは、local.properties か環境変数（GitHub Actions では Secret）で渡す。
+// 読む順は local.properties → 環境変数 → Gradle のプロパティ。DSN が空なら SDK を起動しない
+// ──────────────────────────────────────────────────────────────
+val sentryLocalProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun sentrySetting(name: String): String =
+    (sentryLocalProps.getProperty(name) ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty(name).orNull ?: "").trim()
+
+val sentryDsn = sentrySetting("SENTRY_DSN")
+val sentryUploadEnabled = listOf("SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT").all { sentrySetting(it).isNotEmpty() }
+
+// AndroidManifest.xml の Sentry の設定に値を入れる
+androidComponents {
+    onVariants { variant ->
+        variant.manifestPlaceholders.put("sentryDsn", sentryDsn)
+        variant.manifestPlaceholders.put("sentryAutoInit", sentryDsn.isNotEmpty().toString())
+        variant.manifestPlaceholders.put("sentryEnvironment", variant.buildType ?: "release")
+    }
+}
+
+dependencies {
+    implementation(libs.sentry.android)
+}
+
+// 難読化の対応表とソースは、上げる先がそろっているときだけ上げる（そろっていないとソースをまとめるタスクが失敗する）。
+// 通信や画面移動の計測はビルドが遅くなるので切る。要るアプリだけ有効にする
+sentry {
+    includeProguardMapping.set(true)
+    autoUploadProguardMapping.set(sentryUploadEnabled)
+    includeSourceContext.set(sentryUploadEnabled)
+    autoUploadSourceContext.set(sentryUploadEnabled)
+    if (sentryUploadEnabled) {
+        authToken.set(sentrySetting("SENTRY_AUTH_TOKEN"))
+        org.set(sentrySetting("SENTRY_ORG"))
+        projectName.set(sentrySetting("SENTRY_PROJECT"))
+    }
+    uploadNativeSymbols.set(false)
+    includeNativeSources.set(false)
+    tracingInstrumentation {
+        enabled.set(false)
+    }
 }

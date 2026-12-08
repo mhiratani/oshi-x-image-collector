@@ -1,4 +1,6 @@
 [versions]
+sentryGradle = "6.9.0"
+sentrySdk = "8.43.1"
 agp = "9.1.1"
 coreKtx = "1.18.0"
 junit = "4.13.2"
@@ -27,6 +29,7 @@ mlkitFaceDetection = "17.1.0"
 work = "2.10.0"
 
 [libraries]
+sentry-android = { group = "io.sentry", name = "sentry-android", version.ref = "sentrySdk" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
@@ -79,6 +82,7 @@ androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx"
 mlkit-face-detection = { group = "com.google.android.gms", name = "play-services-mlkit-face-detection", version.ref = "mlkitFaceDetection" }
 
 [plugins]
+sentry-android = { id = "io.sentry.android.gradle", version.ref = "sentryGradle" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

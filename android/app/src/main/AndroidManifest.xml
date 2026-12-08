@@ -35,6 +35,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OshiXImageCollector">
 
+        <!-- Sentry（開発と配布のルール 6章）。値は app/build.gradle.kts が入れる。DSN が空のビルドでは起動しない。
+             利用者の情報・画面のスクリーンショット・画面の構造は送らない -->
+        <meta-data android:name="io.sentry.auto-init" android:value="${sentryAutoInit}" />
+        <meta-data android:name="io.sentry.dsn" android:value="${sentryDsn}" />
+        <meta-data android:name="io.sentry.environment" android:value="${sentryEnvironment}" />
+        <meta-data android:name="io.sentry.send-default-pii" android:value="false" />
+        <meta-data android:name="io.sentry.attach-screenshot" android:value="false" />
+        <meta-data android:name="io.sentry.attach-view-hierarchy" android:value="false" />
+
+
         <!--
             ML Kit: インストール時に顔検出モデルをPlay Services側へ事前ダウンロードさせる。
             モデル未取得の間はFaceDetectorがUnavailableを返し、is_faceは未判定のまま
