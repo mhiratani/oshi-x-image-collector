@@ -295,7 +295,11 @@ if $BUILD_APK; then
     echo ""
     echo "▶ [4/5] APK: zipalign + 署名処理..."
 
-    # APK 存在確認
+    # APK 存在確認。Gradle 側に署名の設定があるアプリ（local.properties に鍵を書いたときだけ署名する等）では
+    # app-release.apk の名前で出るので、それを使う（下の apksigner で同じ鍵で署名し直す）
+    if [ ! -f "$APK_SRC" ] && [ -f "${APK_SRC%-unsigned.apk}.apk" ]; then
+        APK_SRC="${APK_SRC%-unsigned.apk}.apk"
+    fi
     if [ ! -f "$APK_SRC" ]; then
         echo "❌ APK が生成されていません: $APK_SRC"
         exit 1
