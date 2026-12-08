@@ -89,17 +89,11 @@ UPLOAD_KEY_CERT="$DIST_DIR/upload-key-certificate.pem"
 # Play アプリ署名（Play App Signing）設定
 # ────────────────────────────────────────────────
 #
-# 【登録方法】
-#   1. ./build_apk.sh --aab を実行してAABと公開鍵証明書を生成する
-#   2. Play Console > アプリ > リリース > アプリ署名 を開く
-#   3. 独自の署名鍵を使用する場合:
-#      「アプリ署名鍵を変更」> 「秘密鍵と公開鍵証明書のアップロード」を選択し
-#      upload-key-certificate.pem をアップロードする
-#   4. 以降は dist/ 配下のkeystore（アップロード鍵）でビルドするだけでOK
-#
-# 【鍵の役割】
-#   アップロード鍵（Upload Key）  : 開発者が保持 → dist/${APP_SLUG}-release.keystore
-#   アプリ署名鍵（App Signing Key）: Google が管理・保護
+# Play に出すアプリは、最初の AAB を上げる前に Play Console > アプリの署名 > 鍵を変更 >
+# 「アプリ署名鍵のコピーの提供」で、dist/ の keystore を PEPK で暗号化して上げる（開発と配布のルール 4章）。
+# そうすると Play も同じ鍵で署名するので、Play から入れた端末にも GitHub・Firebase の APK を上書きで入れられる。
+# 以降の AAB もこの keystore で署名する（アップロード鍵とアプリ署名鍵が同じ）。
+# upload-key-certificate.pem は、アップロード鍵を別に分けるときだけ使う
 #
 # ────────────────────────────────────────────────
 
@@ -259,8 +253,6 @@ keytool -export \
     -file "$UPLOAD_KEY_CERT" \
     2>/dev/null
 echo "   ✅ 公開鍵証明書エクスポート完了: $UPLOAD_KEY_CERT"
-echo "   ℹ️  Play Console での独自署名鍵登録時、この .pem ファイルをアップロードしてください。"
-echo "      Play Console > アプリ署名 > アプリ署名鍵を変更 > 秘密鍵と公開鍵証明書のアップロード"
 
 # ────────────────────────────────────────────────
 # 3. ビルド
@@ -445,10 +437,6 @@ fi
 echo " keystore（バックアップ推奨）:"
 echo "   $KEYSTORE_PATH"
 echo "   $KEYSTORE_PASS_FILE"
-echo ""
-echo " Play アプリ署名用 公開鍵証明書:"
-echo "   $UPLOAD_KEY_CERT"
-echo "   ↑ Play Console > アプリ署名 > 独自の署名鍵を使用する場合にアップロード"
 echo ""
 
 if $BUILD_APK; then
