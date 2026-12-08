@@ -24,16 +24,27 @@ Gradle構成・`build_apk.sh` の作りは同リポジトリ管理者の [oshi-w
 - `generate_icon.py` / `icon/` : ランチャーアイコンの生成。`icon/app_icon_source.png`（単色背景のイラスト）を差し替えて `python generate_icon.py` を実行すると、Adaptive Icon の前景 PNG を作り直し背景色を表示する（背景色は `values/colors.xml` の `ic_launcher_background` に書く）
 - `firestore.rules` : クラウドバックアップ用Firestoreセキュリティルール（Firebaseコンソールに貼り付ける）
 
-## GitHub ActionsでのAPK自動ビルド
+## GitHub ActionsでのAPK自動ビルドと配布
 
-mainブランチの `android-app/` 配下が更新されると、GitHub Actions（[`.github/workflows/android-apk.yml`](../.github/workflows/android-apk.yml)）が署名付きAPKをビルドし、Release **android-latest** に添付する。スマホのブラウザ/GitHubアプリでReleaseページを開けば、そのままAPKをダウンロード・インストールできる（手動実行はActionsタブのworkflow_dispatchから）。
+| 合図 | ワークフロー | 配る先 |
+|---|---|---|
+| main 以外のブランチへの push | `android-ci.yml` | 配らない（デバッグビルドと単体テストだけ） |
+| main への push | `android-apk.yml` | Release **android-latest**（毎回作り直す。スマホのブラウザ/GitHubアプリで開けばそのまま入れられる） |
+| `release-YYYYMMDD` のタグの push（同じ日の2回目からは `-2`・`-3`） | `android-apk.yml` | Firebase App Distribution のテスター |
 
-初回セットアップ（1回だけ）: 手元PCの `android-app/dist/` にあるkeystoreをリポジトリのSecrets（Settings > Secrets and variables > Actions）へ登録する。**インストール済みAPKと同じ署名にするため必須**（別のkeystoreで署名すると上書きインストールできない）。
+`android-apk.yml` は、単体テストと署名付きAPKのビルドが通ったときだけ配る。`release-*` のタグでは、さらにエミュレータでの起動確認（`dev-tools/launch-check.sh`）が通ったときだけ配る。`android/` の外や文書だけのコミットでは走らない。runner は GitHub のもの（`ubuntu-latest`）だけを使う。
 
-| Secret名 | 値 |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 dist/oshi-x-image-collector-release.keystore` の出力 |
-| `ANDROID_KEYSTORE_PASSWORD` | `dist/keystore.pass` の中身 |
+初回セットアップ（1回だけ）: 手元PCで `android/` の `./build_apk.sh` を一度実行してkeystoreを作り、リポジトリのSecrets（Settings > Secrets and variables > Actions）へ登録する。**インストール済みAPKと同じ署名にするため必須**（別のkeystoreで署名すると上書きインストールできない）。
+
+| 種類 | 名前 | 値 | 要るとき |
+|---|---|---|---|
+| Secret | `ANDROID_KEYSTORE_BASE64` | `base64 -w0 dist/oshi-x-image-collector-release.keystore` の出力 | 常に |
+| Secret | `ANDROID_KEYSTORE_PASSWORD` | `dist/keystore.pass` の中身 | 常に |
+| Secret | `FIREBASE_APP_ID` | Firebase に足した Android アプリ（`com.hilamalu.oshixcollector`）の App ID | `release-*` で配るとき |
+| Secret | `FIREBASE_SERVICE_ACCOUNT` | App Distribution に配れるサービスアカウントの JSON | `release-*` で配るとき |
+| 変数 | `FIREBASE_GROUPS` | 配るテスターのグループ（カンマ区切り） | `release-*` で配るとき |
+
+開発・版の番号・配布の決まりは、android-app-template の「開発と配布のルール.md」に従う。
 
 ## セットアップ
 
@@ -99,7 +110,7 @@ Firebaseの値を書き換えると既存のサインインが無効になるた
 ./build_apk.sh --both    # 両方
 ```
 
-Android Studioで `android-app/` を開いて通常通りデバッグ実行することも可能。
+Android Studioで `android/` を開いて通常通りデバッグ実行することも可能。
 
 ## 顔フィルターについて
 

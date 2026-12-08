@@ -5,12 +5,13 @@
 #   ./build_apk.sh           # APKのみビルド（デフォルト）
 #   ./build_apk.sh --aab     # AABのみビルド（Play Store推奨）
 #   ./build_apk.sh --both    # APKとAABの両方をビルド
+#   GRADLE_ARGS=":app:testReleaseUnitTest -x lintVitalRelease" ./build_apk.sh   # Gradle にタスクや引数を足す（GitHub Actions が使う）
 #
 # 出力先:
-#   dist/oshi-x-image-collector-release-YYYYMMDD.apk  （日付付きAPKファイル）
-#   dist/oshi-x-image-collector-release-latest.apk    （最新APKの上書きコピー）
-#   dist/oshi-x-image-collector-release-YYYYMMDD.aab  （日付付きAABファイル）
-#   dist/oshi-x-image-collector-release-latest.aab    （最新AABの上書きコピー）
+#   dist/<APP_SLUG>-release-YYYYMMDD.apk  （日付付きAPKファイル）
+#   dist/<APP_SLUG>-release-latest.apk    （最新APKの上書きコピー）
+#   dist/<APP_SLUG>-release-YYYYMMDD.aab  （日付付きAABファイル）
+#   dist/<APP_SLUG>-release-latest.aab    （最新AABの上書きコピー）
 #
 # Play アプリ署名（Play App Signing）用:
 #   dist/upload-key-certificate.pem  （Play Consoleへアップロード用の公開鍵証明書）
@@ -19,6 +20,22 @@
 # dist/ は .gitignore に含まれているためGitには含まれません。
 
 set -e
+
+# ────────────────────────────────────────────────
+# アプリ固有設定（rename_project.sh がここを書き換える）
+# ────────────────────────────────────────────────
+
+# 成果物ファイル名・keystoreファイル名に使うスラッグ（kebab-case）
+APP_SLUG="oshi-x-image-collector"
+
+# keystore 識別情報（DN: Distinguished Name）
+# CN: 名前 / OU: 部署名 / O: 組織名 / L: 市区町村 / S: 都道府県 / C: 国コード（2文字）
+KEY_CN="MasayukiHiratani"
+KEY_OU="Kaihatsu-BU"
+KEY_O="hilamalu.com"
+KEY_L="Matsudo"
+KEY_S="Chiba"
+KEY_C="JP"
 
 # ────────────────────────────────────────────────
 # 引数解析
@@ -51,28 +68,19 @@ DATE_TAG="$(date +%Y%m%d)"
 
 # APK ビルド成果物
 APK_SRC="$PROJECT_DIR/app/build/outputs/apk/release/app-release-unsigned.apk"
-APK_ALIGNED="$DIST_DIR/oshi-x-image-collector-release-aligned.apk"
-APK_DATED="$DIST_DIR/oshi-x-image-collector-release-${DATE_TAG}.apk"
-APK_LATEST="$DIST_DIR/oshi-x-image-collector-release-latest.apk"
+APK_ALIGNED="$DIST_DIR/${APP_SLUG}-release-aligned.apk"
+APK_DATED="$DIST_DIR/${APP_SLUG}-release-${DATE_TAG}.apk"
+APK_LATEST="$DIST_DIR/${APP_SLUG}-release-latest.apk"
 
 # AAB ビルド成果物
 AAB_SRC="$PROJECT_DIR/app/build/outputs/bundle/release/app-release.aab"
-AAB_DATED="$DIST_DIR/oshi-x-image-collector-release-${DATE_TAG}.aab"
-AAB_LATEST="$DIST_DIR/oshi-x-image-collector-release-latest.aab"
+AAB_DATED="$DIST_DIR/${APP_SLUG}-release-${DATE_TAG}.aab"
+AAB_LATEST="$DIST_DIR/${APP_SLUG}-release-latest.aab"
 
 # keystore設定
-KEYSTORE_PATH="$DIST_DIR/oshi-x-image-collector-release.keystore"
+KEYSTORE_PATH="$DIST_DIR/${APP_SLUG}-release.keystore"
 KEYSTORE_PASS_FILE="$DIST_DIR/keystore.pass"
-KEY_ALIAS="oshi-x-image-collector-key"
-
-# keystore 識別情報（DN: Distinguished Name）
-# CN: 名前 / OU: 部署名 / O: 組織名 / L: 市区町村 / S: 都道府県 / C: 国コード（2文字）
-KEY_CN="MasayukiHiratani"
-KEY_OU="Kaihatsu-BU"
-KEY_O="hilamalu.com"
-KEY_L="Matsudo"
-KEY_S="Chiba"
-KEY_C="JP"
+KEY_ALIAS="${APP_SLUG}-key"
 
 # Play アプリ署名用 公開鍵証明書
 UPLOAD_KEY_CERT="$DIST_DIR/upload-key-certificate.pem"
@@ -87,10 +95,10 @@ UPLOAD_KEY_CERT="$DIST_DIR/upload-key-certificate.pem"
 #   3. 独自の署名鍵を使用する場合:
 #      「アプリ署名鍵を変更」> 「秘密鍵と公開鍵証明書のアップロード」を選択し
 #      upload-key-certificate.pem をアップロードする
-#   4. 以降は dist/oshi-x-image-collector-release.keystore（アップロード鍵）でビルドするだけでOK
+#   4. 以降は dist/ 配下のkeystore（アップロード鍵）でビルドするだけでOK
 #
 # 【鍵の役割】
-#   アップロード鍵（Upload Key）  : 開発者が保持 → dist/oshi-x-image-collector-release.keystore
+#   アップロード鍵（Upload Key）  : 開発者が保持 → dist/${APP_SLUG}-release.keystore
 #   アプリ署名鍵（App Signing Key）: Google が管理・保護
 #
 # ────────────────────────────────────────────────
@@ -98,9 +106,9 @@ UPLOAD_KEY_CERT="$DIST_DIR/upload-key-certificate.pem"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
 
 echo "================================================"
-echo " oshi-x-image-collector APKビルドスクリプト（署名付きリリース）"
+echo " ${APP_SLUG} APKビルドスクリプト（署名付きリリース）"
 if $BUILD_AAB; then
-    echo " モード: $( $BUILD_APK && echo 'APK + AAB' || echo 'AABのみ' )"
+    echo " モード: $( $BUILD_APK && echo "APK + AAB" || echo "AABのみ" )"
 else
     echo " モード: APKのみ"
 fi
@@ -116,7 +124,6 @@ echo "▶ [1/5] 事前チェック..."
 # Java (JDK) 確認
 if ! command -v java &> /dev/null; then
     echo "❌ Java が見つかりません。JDK 17 以上をインストールしてください。"
-    echo "   sudo apt install openjdk-17-jdk-headless"
     exit 1
 fi
 
@@ -216,7 +223,9 @@ KEYSTORE_PASS=$(cat "$KEYSTORE_PASS_FILE")
 KEY_PASS="$KEYSTORE_PASS"
 
 # keystoreの確認・自動生成
+KEYSTORE_CREATED=false
 if [ ! -f "$KEYSTORE_PATH" ]; then
+    KEYSTORE_CREATED=true
     echo "   🔑 keystoreを新規生成します..."
     keytool -genkeypair \
         -v \
@@ -231,7 +240,7 @@ if [ ! -f "$KEYSTORE_PATH" ]; then
         2>&1 | grep -v "^Warning:" || true
     chmod 600 "$KEYSTORE_PATH"
     echo "   ✅ keystore生成完了: $KEYSTORE_PATH"
-    echo "   ⚠️  このkeystoreは同じアプリの更新インストールに必要です。バックアップしてください！"
+    echo "   ⚠️  このkeystoreは同じアプリの更新インストールに必要です。ビルドのあとにバックアップしてください（最後に手順を表示します）"
 else
     echo "   ✅ keystore: 存在確認済み ($KEYSTORE_PATH)"
 fi
@@ -266,13 +275,13 @@ cd "$PROJECT_DIR"
 
 if $BUILD_APK && $BUILD_AAB; then
     echo "   📦 APK + AAB の両方をビルドします..."
-    ./gradlew assembleRelease bundleRelease --no-daemon
+    ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon ${GRADLE_ARGS:-}
 elif $BUILD_APK; then
     echo "   📦 APK をビルドします..."
-    ./gradlew assembleRelease --no-daemon
+    ./gradlew :app:assembleRelease --no-daemon ${GRADLE_ARGS:-}
 elif $BUILD_AAB; then
     echo "   📦 AAB をビルドします..."
-    ./gradlew bundleRelease --no-daemon
+    ./gradlew :app:bundleRelease --no-daemon ${GRADLE_ARGS:-}
 fi
 
 echo ""
@@ -350,7 +359,7 @@ if $BUILD_AAB; then
 fi
 
 # ────────────────────────────────────────────────
-# 5. dist/ フォルダへコピー＆情報表示
+# 5. ビルド情報表示
 # ────────────────────────────────────────────────
 
 echo ""
@@ -431,5 +440,18 @@ if $BUILD_APK; then
     echo " adbでインストールする場合:"
     echo "   adb install $APK_LATEST"
     echo "   adb install -r $APK_LATEST   # 上書きインストール"
+    echo ""
+fi
+
+# keystore を新しく作ったときは、バックアップと GitHub Secrets の登録を促す（なくすと同じアプリとして更新できない）
+if $KEYSTORE_CREATED; then
+    echo "================================================"
+    echo " ⚠️  keystore を新しく作りました。次の2つを済ませてください"
+    echo "================================================"
+    echo " 1. バックアップ（OneDrive の個人用 Vault のロックを解除してから実行）:"
+    echo "      pwsh -File \"${USERPROFILE:-$HOME}\\01_dev\\git\\keystore-backup\\backup-keystores.ps1\""
+    echo " 2. GitHub Actions で署名するなら、リポジトリの Secrets に登録:"
+    echo "      ANDROID_KEYSTORE_BASE64   = base64 -w0 $KEYSTORE_PATH の出力"
+    echo "      ANDROID_KEYSTORE_PASSWORD = $KEYSTORE_PASS_FILE の中身"
     echo ""
 fi

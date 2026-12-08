@@ -1,66 +1,140 @@
-# mainブランチのandroid-app/更新時に署名付きAPKをビルドし、Release「android-latest」に添付する。
-# スマホのブラウザ/GitHubアプリからReleaseページを開けばAPKを直接ダウンロード・インストールできる。
+# 署名付き APK を作って配る（開発と配布のルール 4章・6章）。
+#   main への push        : 単体テストと署名付き APK のビルドが通ったら、Release「android-latest」に添付する（①）
+#   release-* のタグの push : さらにエミュレータでの起動確認が通ったら、Firebase App Distribution でテスターに配る（②）
 #
-# 事前準備(1回だけ): 手元PCのkeystore(android-app/dist/)をSecretsに登録する。
-#   ANDROID_KEYSTORE_BASE64   = base64 -w0 dist/oshi-x-image-collector-release.keystore の出力
-#   ANDROID_KEYSTORE_PASSWORD = dist/keystore.pass の中身
-# インストール済みAPKと同じ署名にするため必須(別keystoreだと上書きインストールできない)。
+# Secrets（README.md）: ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD は常に要る。
+# ② には Secret FIREBASE_APP_ID・FIREBASE_SERVICE_ACCOUNT と変数 FIREBASE_GROUPS が要る。
 name: Android APK
 
 on:
   push:
     branches: [main]
-    paths:
-      - 'android-app/**'
-      - '.github/workflows/android-apk.yml'
+    tags: ['release-*']
+    # android/ の外や文書だけのコミットではビルドしない。タグの push には paths が効かないので、配布は変わらない。
+    paths: ['android/**', '!android/develop-docs/**', '!**/*.md', '.github/workflows/android-*.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# main とタグを続けて push しても、片方が取り消されないように ref ごとに分ける
 concurrency:
-  group: android-apk
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # build_apk.sh の APP_SLUG と同じ値にすること（rename_project.sh が両方を書き換える）
+  APP_SLUG: oshi-x-image-collector
+  # Android プロジェクトの場所。同居のリポジトリでは android にする（開発と配布のルール 1章）
+  ANDROID_DIR: android
+  IS_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/release-') }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      # 版の番号にコミットの数を使い、② の変更点を前のタグから拾うので、履歴とタグを全部取る
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: keystoreをSecretsから復元
-        working-directory: android-app
+        working-directory: ${{ env.ANDROID_DIR }}
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ]; then
-            echo "::error::Secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD が未設定です。android-app/README.md の手順で登録してください。"
+            echo "::error::Secrets ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD が未設定です。README.md の手順で登録してください。"
             exit 1
           fi
           mkdir -p dist
-          echo "$KEYSTORE_B64" | base64 -d > dist/oshi-x-image-collector-release.keystore
+          echo "$KEYSTORE_B64" | base64 -d > "dist/${APP_SLUG}-release.keystore"
           printf '%s' "$KEYSTORE_PASS" > dist/keystore.pass
           chmod 600 dist/keystore.pass
 
-      - name: 署名付きAPKをビルド (build_apk.sh)
-        working-directory: android-app
+      # 単体テストは release 側で走らせ、リリース版と同じコンパイル結果を使う（debug を別にコンパイルしない）。
+      # debug と release を同じ実行で作ると、Room の KSP が同じスキーマのファイルを書き合って落ちることがあるので、debug は作らない。
+      # lintVitalRelease は時間が掛かるので外す
+      - name: 単体テストと署名付きAPKのビルド (build_apk.sh)
+        working-directory: ${{ env.ANDROID_DIR }}
+        env:
+          GRADLE_ARGS: ":app:testReleaseUnitTest -x lintVitalRelease"
         run: ./build_apk.sh
 
+      # 単体テストでは拾えないマニフェストや初期化の誤りを、テスターに配る前に止める。エミュレータは KVM が要る
+      - name: エミュレータのためにKVMを有効化
+        if: env.IS_RELEASE_TAG == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # エミュレータはデータ領域に約7GB を取るが、ランナーの空きは5GB を切ることがある。使わない大きなツールを消して空ける
+      - name: エミュレータのためにディスクを空ける
+        if: env.IS_RELEASE_TAG == 'true'
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift
+
+      # api-level は minSdk 以上にする
+      - name: エミュレータで起動を確認 (launch-check.sh)
+        if: env.IS_RELEASE_TAG == 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          working-directory: ${{ env.ANDROID_DIR }}
+          script: ./dev-tools/launch-check.sh dist/${{ env.APP_SLUG }}-release-latest.apk
+
+      # 同じ Release に添付し直すだけだと、一覧の日付とタグが最初に作ったときのまま残る。毎回消して、このコミットで作り直す
+      - name: 前の Release「android-latest」を消す
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete android-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+
       - name: Release「android-latest」にAPKを添付
-        uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: android-latest
+          target_commitish: ${{ github.sha }}
           name: Android APK (latest)
           prerelease: true
           body: |
             mainブランチの最新Android APK(GitHub Actionsによる自動ビルド)。
             コミット: ${{ github.sha }}
-          files: android-app/dist/oshi-x-image-collector-release-latest.apk
+          files: ${{ env.ANDROID_DIR }}/dist/${{ env.APP_SLUG }}-release-latest.apk
+
+      # 変更点は、前の release-* タグからの feat・fix のコミットの1行目で、type: は外す
+      - name: Firebase App Distribution でテスターに配る
+        if: env.IS_RELEASE_TAG == 'true'
+        working-directory: ${{ env.ANDROID_DIR }}
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_GROUPS: ${{ vars.FIREBASE_GROUPS }}
+        run: |
+          if [ -z "$FIREBASE_APP_ID" ] || [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_GROUPS" ]; then
+            echo "::error::Secrets FIREBASE_APP_ID / FIREBASE_SERVICE_ACCOUNT と変数 FIREBASE_GROUPS が要ります。README.md の手順で登録してください。"
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          PREV="$(git describe --tags --abbrev=0 --match 'release-*' HEAD^ 2>/dev/null || true)"
+          RANGE="${PREV:+$PREV..}HEAD"
+          [ -n "$PREV" ] || RANGE="-n 10 HEAD"
+          git log $RANGE --format='%s' | grep -E '^(feat|fix):' | sed -E 's/^(feat|fix): /・/' > "$RUNNER_TEMP/notes.txt" || true
+          [ -s "$RUNNER_TEMP/notes.txt" ] || echo "細かな直し" > "$RUNNER_TEMP/notes.txt"
+          cat "$RUNNER_TEMP/notes.txt"
+          npx --yes firebase-tools@14 appdistribution:distribute "dist/${APP_SLUG}-release-latest.apk" --app "$FIREBASE_APP_ID" --groups "$FIREBASE_GROUPS" --release-notes-file "$RUNNER_TEMP/notes.txt"

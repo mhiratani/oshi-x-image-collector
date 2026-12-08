@@ -132,7 +132,7 @@ sequenceDiagram
 ### 3.4 顔検出（実装済み）
 
 - Pi側は既存のBlazeFace（`frontend/worker/faceDetect.js`）を継続。
-- Android側での顔検出は**ML Kit Face Detection**（Google純正・オンデバイス・無料、unbundled）を使う。実装は`android-app/app/.../data/face/FaceDetector.kt`、oshi-wallの`FocalPointDetector.kt`と同じパターン（Task⇄coroutine変換、ダウンサンプリングしてからデコード、モデル未取得時はUnavailableを返し永続化せず次回再試行）。
+- Android側での顔検出は**ML Kit Face Detection**（Google純正・オンデバイス・無料、unbundled）を使う。実装は`android/app/.../data/face/FaceDetector.kt`、oshi-wallの`FocalPointDetector.kt`と同じパターン（Task⇄coroutine変換、ダウンサンプリングしてからデコード、モデル未取得時はUnavailableを返し永続化せず次回再試行）。
 - 「最新を取得」時に、新規ダウンロード画像と前回未判定分（`isFace IS NULL AND NOT faceReviewed`、Web版と同じ対象条件）をまとめて判定し、Room（`media_assets.isFace`/`faceConfidence`）に保存。クラウドバックアップON時はFirestoreにもミラーする。
 - ML Kitは生の確率値を公開していないため、`faceConfidence`は検出有無から作る1.0/0.0の疑似値（Web版BlazeFaceの値とは意味が異なる）。
 - 画像一覧画面に「顔のみ」フィルターチップを実装済み。
@@ -166,7 +166,7 @@ sequenceDiagram
 - ローカル保存は変更なし。**Room（SQLite）が常時・唯一の読み取り経路**（オフラインで完結、Firebaseプロジェクトへの依存なしで動作する）。
 - 「クラウドバックアップ」ON時のみ、Room書き込みと同時に**Firestoreへ非同期・片方向でミラー書き込み**（失敗してもローカルには影響しない）。画像本体は変更なく**Cloudflare R2へ直接PUT**。
 - Firestoreの書き込み先を一意なuidで区別する必要があるため、軽量な**Google Sign-In（Firebase Auth, Credential Manager経由）**を追加した。これはapp_users/user_subscriptions相当のマルチテナント管理（Web版の話）とは別物で、Firestoreセキュリティルールが「本人のデータだけ書ける」を担保するためだけに使う。
-- コレクション構成: `users/{uid}/targetAccounts/{screenName}`, `users/{uid}/mediaAssets/{mediaKey}`（`android-app/firestore.rules` 参照）。
+- コレクション構成: `users/{uid}/targetAccounts/{screenName}`, `users/{uid}/mediaAssets/{mediaKey}`（`android/firestore.rules` 参照）。
 - 副次効果: 同じGoogleアカウントでWeb側もFirebase Authでログインすれば同一データが見られるため、3.1節が目指した「同一ユーザーの複数クライアント」をPostgres接続文字列の共有より素直な形で満たせる。
 - Web側（Next.js）のPostgresは今回変更していない。Web側もFirestoreへ統一するかは次フェーズで検討する。
 

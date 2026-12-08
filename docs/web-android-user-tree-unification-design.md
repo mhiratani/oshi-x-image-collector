@@ -109,7 +109,7 @@
 
 ### FirestoreMirrorのスキーマ統一
 
-`android-app/app/src/main/java/com/hilamalu/oshixcollector/data/backup/FirestoreMirror.kt`を変更(`GoogleAuthManager`/`FirebaseAppProvider`/`firestore.rules`/`CloudBackupSettings`は変更不要、既に正しく動作している)。
+`android/app/src/main/java/com/hilamalu/oshixcollector/data/backup/FirestoreMirror.kt`を変更(`GoogleAuthManager`/`FirebaseAppProvider`/`firestore.rules`/`CloudBackupSettings`は変更不要、既に正しく動作している)。
 
 - フィールド名をWeb側と同じsnake_caseに変更(`xUserId`→`x_user_id`等)。
 - `postedAt`/`createdAt`/`lastCheckedAt`のLong(ミリ秒)を書き込み時に`com.google.firebase.Timestamp`に変換(読み込み時は`.toDate().time`で戻す)。

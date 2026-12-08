@@ -1,14 +1,12 @@
-# main以外のブランチのandroid-app/更新時に、デバッグビルドでコンパイルが通ることを検証する。
-# 署名やReleaseへの添付は行わない（それはmainマージ後にandroid-apk.ymlが行う）ため、
-# keystore等のSecretsは不要。
+# main 以外のブランチへの push で、デバッグ版のビルドと単体テストを確かめる（開発と配布のルール 6章）。
+# 署名と配布は main へのマージ後に android-apk.yml が行うので、Secrets は要らない。
 name: Android CI
 
 on:
   push:
     branches-ignore: [main]
-    paths:
-      - 'android-app/**'
-      - '.github/workflows/android-ci.yml'
+    # android/ の外や文書だけのコミットではビルドしない。
+    paths: ['android/**', '!android/develop-docs/**', '!**/*.md', '.github/workflows/android-*.yml']
   workflow_dispatch:
 
 permissions:
@@ -18,21 +16,25 @@ concurrency:
   group: android-ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Android プロジェクトの場所。同居のリポジトリでは android にする（開発と配布のルール 1章）
+  ANDROID_DIR: android
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
-      - name: デバッグAPKをビルドし単体テストを実行
-        working-directory: android-app
-        # データパック(機種変更用の持ち出しZIP)はバグると収集済み画像を復元できなくなるため、
-        # コンパイルだけでなく DataPackTransfer の往復テストもここで回す
-        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+      # デバッグ版は R8 を通さないので速い。単体テストも同じコンパイル結果を使う
+      - name: デバッグ版のビルドと単体テスト
+        working-directory: ${{ env.ANDROID_DIR }}
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
