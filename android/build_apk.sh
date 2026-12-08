@@ -354,8 +354,19 @@ if $BUILD_AAB; then
         exit 1
     fi
 
+    # Gradle の AAB は署名がない。Play は署名のない AAB を受け付けないので、APK と同じ鍵で jarsigner で署名する
     cp "$AAB_SRC" "$AAB_DATED"
-    cp "$AAB_SRC" "$AAB_LATEST"
+    echo "   🔏 jarsigner で署名中..."
+    jarsigner -keystore "$KEYSTORE_PATH" \
+        -storepass "$KEYSTORE_PASS" \
+        -keypass "$KEY_PASS" \
+        "$AAB_DATED" "$KEY_ALIAS" > /dev/null
+    if ! jarsigner -verify "$AAB_DATED" > /dev/null; then
+        echo "❌ AAB の署名を確かめられません: $AAB_DATED"
+        exit 1
+    fi
+    echo "   ✅ 署名検証 OK"
+    cp "$AAB_DATED" "$AAB_LATEST"
     echo "   ✅ AABコピー完了:"
     echo "      日付付き: $AAB_DATED"
     echo "      最新版:   $AAB_LATEST"
