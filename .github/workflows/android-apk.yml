@@ -162,7 +162,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ env.APP_ID }}
           releaseFiles: ${{ env.ANDROID_DIR }}/dist/${{ env.APP_SLUG }}-release-latest.aab
-          track: internal
+          tracks: internal
           status: completed
           whatsNewDirectory: ${{ runner.temp }}/whatsnew
 
