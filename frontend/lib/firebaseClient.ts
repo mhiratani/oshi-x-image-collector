@@ -4,7 +4,7 @@ import { getApps, initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, getAuth, signInWithPopup } from 'firebase/auth';
 
 // クライアント側Firebase SDK。Android版と同じFirebaseプロジェクトを指す
-// (apiKey/appIdは非機密情報。android-app/design.mdの前提と同じ)。
+// (apiKey/appIdは非機密情報。android/design.mdの前提と同じ)。
 function getFirebaseApp() {
   if (getApps().length === 0) {
     initializeApp({

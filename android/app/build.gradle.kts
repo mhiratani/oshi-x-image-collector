@@ -5,6 +5,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// 版の番号は main のコミットの数にする（開発と配布のルール 3章）。手で上げない
+val commitCount: Int = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim().toIntOrNull() ?: 1
+
 android {
     namespace = "com.hilamalu.oshixcollector"
     compileSdk = 36
@@ -13,8 +19,9 @@ android {
         applicationId = "com.hilamalu.oshixcollector"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = commitCount
+        // メジャー・マイナーは手で決める。最後の桁はコミットの数
+        versionName = "0.1.$commitCount"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
