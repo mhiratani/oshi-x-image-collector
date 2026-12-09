@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">推し画像コレクター</string>
+    <string name="app_name">推民画像コレクション</string>
 
     <!-- Navigation -->
     <string name="nav_media">画像</string>
@@ -8,7 +8,7 @@
     <string name="nav_settings">設定</string>
 
     <!-- Onboarding Screen -->
-    <string name="onboarding_welcome_title">推し画像コレクターへようこそ</string>
+    <string name="onboarding_welcome_title">推民画像コレクションへようこそ</string>
     <string name="onboarding_welcome_description">Xの指定アカウントから画像を収集・閲覧できます。以前クラウドバックアップを使っていた場合は、データを復元できます。</string>
     <string name="onboarding_start_button">はじめる</string>
     <string name="onboarding_ask_restore">クラウドバックアップから復元しますか？</string>
@@ -53,7 +53,7 @@
     <string name="notification_enable_label">おすすめ通知を有効にする</string>
     <string name="notification_enable_description">収集済みの画像からランダムに1枚を選んで通知します。通知をタップすると、その投稿がXアプリで開きます。</string>
     <string name="notification_open_system_settings">端末の通知設定を開く</string>
-    <string name="notification_permission_denied">通知が許可されていません。端末の設定 &gt; アプリ &gt; 推し画像コレクター &gt; 通知 から許可してください。</string>
+    <string name="notification_permission_denied">通知が許可されていません。端末の設定 &gt; アプリ &gt; 推民画像コレクション &gt; 通知 から許可してください。</string>
     <string name="notification_frequency_section">通知の頻度</string>
     <string name="notification_per_day">1日 %1$d 回</string>
     <string name="notification_per_day_description">指定した時間帯を回数で等分し、それぞれの区間内のランダムな時刻に通知します。端末の省電力状態によっては数分〜数十分ずれることがあります。</string>
